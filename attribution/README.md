@@ -8,7 +8,7 @@ defender cannot win by IP-blocking and must detect behaviorally.
 TOR is used strictly as a **client** routing our own traffic outbound. This project
 does **not** operate TOR relays or exit nodes.
 
-Design: `../../docs/specs/2026-12-14-managed-attribution-design.md`
+Design: `../docs/specs/2026-12-14-managed-attribution-design.md`
 
 ## Topology
 
@@ -105,17 +105,33 @@ or its dependencies. After `terraform apply`:
 
 ## Smoke test
 
-```
-CP=http://<control-plane-private-ip>:8000 VERIFIER=<verifier_url> make smoke
-```
+`make smoke` is manual and needs the real chain. It only proves anything when the
+caller's traffic actually egresses through the chain, so run it in this order:
 
-The verifier listens on `:8080` behind the INTERNAL security group only, so it is
-not reachable from your workstation. Run `make smoke` **from the control-plane host**
-(inside the VPC), or temporarily open `8080` to `admin_cidr`.
+1. **Connect the plugin.** Start the tunnel with the issued profile:
+   ```
+   OVPN=/path/to/client.ovpn attrib --ovpn /path/to/client.ovpn --control-plane "$CP" up
+   ```
+   The smoke script also runs `up` itself, using `OVPN`.
+2. **Run the smoke test** from the control-plane host (inside the VPC):
+   ```
+   CP=http://localhost:8000 VERIFIER=<verifier_url> OVPN=/path/to/client.ovpn make smoke
+   ```
+   The verifier listens on `:8080` behind the INTERNAL security group only, so it is
+   not reachable from your workstation. Running from the control-plane host or
+   temporarily opening `8080` to `admin_cidr` are the two options.
 
-The script creates an engagement, checks that the control plane's reported egress
-IP matches what the verifier observes (capture guard), rotates with
-`strategy=tor-exit`, and checks that the origin changed.
+The script:
+
+- creates an engagement and starts the tunnel;
+- sends every `whoami` probe through the tunnel;
+- checks, in the rotating-EIP phase, that the control plane's reported egress IP
+  equals the verifier-observed IP;
+- rotates with `strategy=tor-exit`, repeats the check, and asserts the observed IP
+  changed from the EIP phase.
+
+The capture guard only holds because the `whoami` request egresses via the chain.
+A probe sent from an untunneled shell would see the caller's own IP and fail.
 
 ## Deploy notes / caveats
 
@@ -127,6 +143,7 @@ IP matches what the verifier observes (capture guard), rotates with
   so run the smoke test from the control-plane host or temporarily widen access.
 - **TOR is client-only.** No relay or exit is run. Traffic exits through public TOR
   exit nodes.
-- **Cost:** instances are small and can be idle-stopped, so cost stays near zero
-  when unused.
+- **Cost:** instances are small, but nothing in this repo stops them when idle. Cost
+  stays low only if you run `terraform destroy` after use or add your own stop
+  schedule (not included).
 - **Tear down:** `terraform destroy` removes all chain resources, including the EIP pool.
