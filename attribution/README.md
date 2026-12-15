@@ -147,3 +147,18 @@ A probe sent from an untunneled shell would see the caller's own IP and fail.
   stays low only if you run `terraform destroy` after use or add your own stop
   schedule (not included).
 - **Tear down:** `terraform destroy` removes all chain resources, including the EIP pool.
+
+## Known limitations
+
+Before a real `terraform apply` / `make smoke`:
+
+- **Entry-node forwarding is not functional from `terraform apply` alone.** The SSM
+  effector creates an `ATTRIB_FWD` nat chain, but nothing jumps to it yet, and the
+  rotating-eip next hop is resolved via `getent hosts <instance-id>`, which will not
+  resolve. Wire the entry-node PREROUTING/OUTPUT jump and next-hop resolution at
+  first smoke.
+- **tor-exit `public_ip` is observed from the control-plane host**, not through the
+  chain, so it reflects the control plane's egress until observation is moved onto
+  the chain. The smoke test probes the real exit through the tunnel.
+- **Env vars from Terraform outputs:** use `entry_instance_id` for `ATTRIB_ENTRY_ID`
+  and `tor_host_private_ip` for `ATTRIB_TOR_HOST_IP`.

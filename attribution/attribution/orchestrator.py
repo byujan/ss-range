@@ -1,6 +1,10 @@
 # infra/attribution/attribution/orchestrator.py
+import logging
 from datetime import datetime, timezone
 from attribution.models import EgressIdentity
+
+logger = logging.getLogger(__name__)
+
 
 class Orchestrator:
     def __init__(self, store, providers: dict, policy, effector):
@@ -26,9 +30,10 @@ class Orchestrator:
             self.effector(ident)
             self.store.record_identity(ident.to_row())
             return ident
-        except Exception:
+        except Exception as exc:
             if prev is None:
                 raise
+            logger.warning("rotation degraded for %s: %s", engagement_id, exc)
             degraded = prev.model_copy(update={
                 "ts": datetime.now(timezone.utc).isoformat(), "degraded": True})
             self.store.record_identity(degraded.to_row())

@@ -21,3 +21,11 @@ output "tor_host_instance_id" {
 output "verifier_url" {
   value = "http://${aws_eip.verifier.public_ip}:8080"
 }
+
+output "entry_instance_id" {
+  value = aws_instance.entry.id
+}
+
+output "tor_host_private_ip" {
+  value = aws_instance.tor.private_ip
+}

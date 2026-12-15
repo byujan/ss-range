@@ -1,4 +1,5 @@
 # infra/attribution/attribution/api.py
+from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
@@ -6,7 +7,7 @@ class NewEngagement(BaseModel):
     policy: dict = {}
 
 class RotateReq(BaseModel):
-    strategy: str | None = None
+    strategy: Literal["rotating-eip", "tor-exit"] | None = None
 
 def build_app(orchestrator, store) -> FastAPI:
     app = FastAPI(title="Managed Attribution Control Plane")

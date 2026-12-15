@@ -37,3 +37,12 @@ def test_full_engagement_flow(tmp_path):
 def test_current_404_for_unknown(tmp_path):
     c = _client(tmp_path)
     assert c.get("/engagements/nope/egress/current").status_code == 404
+
+def test_rotate_rejects_bogus_strategy(tmp_path):
+    c = _client(tmp_path)
+    eid = c.post("/engagements", json={"policy": {}}).json()["engagement_id"]
+    c.get(f"/engagements/{eid}/egress/current")
+    r = c.post(f"/engagements/{eid}/rotate", json={"strategy": "bogus"})
+    assert r.status_code == 422
+    hist = c.get(f"/engagements/{eid}/history").json()["identities"]
+    assert len(hist) == 1
