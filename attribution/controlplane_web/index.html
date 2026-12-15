@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Managed Attribution — Admin</title>
+<style>body{font:14px system-ui;margin:2rem;max-width:720px}
+.id{font-size:1.4rem;font-weight:600}.row{padding:.3rem 0;border-bottom:1px solid #eee}
+button{padding:.4rem .8rem}</style></head>
+<body>
+<h1>Managed Attribution</h1>
+<p>Engagement: <input id="eid" placeholder="engagement id"></p>
+<p>Current egress: <span class="id" id="cur">—</span>
+   <button onclick="rotate()">Rotate now</button></p>
+<h3>Rotation timeline</h3><div id="hist"></div>
+<script>
+async function refresh(){
+  const eid=document.getElementById('eid').value; if(!eid)return;
+  const cur=await (await fetch(`/engagements/${eid}/egress/current`)).json();
+  document.getElementById('cur').textContent=`${cur.public_ip} (${cur.strategy})`;
+  const h=await (await fetch(`/engagements/${eid}/history`)).json();
+  document.getElementById('hist').innerHTML=h.identities.map(
+    i=>`<div class="row">${i.ts} — ${i.public_ip} [${i.strategy}]${i.degraded?' ⚠ degraded':''}</div>`).join('');
+}
+async function rotate(){const eid=document.getElementById('eid').value;
+  await fetch(`/engagements/${eid}/rotate`,{method:'POST',headers:{'content-type':'application/json'},body:'{}'});refresh();}
+setInterval(refresh,3000);
+</script></body></html>

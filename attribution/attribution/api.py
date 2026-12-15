@@ -38,4 +38,12 @@ def build_app(orchestrator, store) -> FastAPI:
     def history(eid: str):
         return {"identities": store.identity_history(eid)}
 
+    import os
+    from fastapi.responses import FileResponse
+    _web = os.path.join(os.path.dirname(__file__), "..", "controlplane_web", "index.html")
+
+    @app.get("/")
+    def index():
+        return FileResponse(_web)
+
     return app
