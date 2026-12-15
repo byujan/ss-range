@@ -28,7 +28,7 @@ def build_from_env():
         "tor-exit": TorEgressProvider(_tor_exit_checker(verifier_url)),
     }
     policy = RotationPolicy({"rotate_prob": float(os.environ.get("ATTRIB_ROTATE_PROB", "0.3"))})
-    effector = SsmEffector(ssm, entry_id)
+    effector = SsmEffector(ssm, entry_id, tor_host_ip=os.environ.get("ATTRIB_TOR_HOST_IP", "tor.internal"))
     return build_app(Orchestrator(store, providers, policy, effector), store)
 
 app = build_from_env() if os.environ.get("ATTRIB_ENTRY_ID") else None
