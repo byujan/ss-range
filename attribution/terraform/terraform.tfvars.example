@@ -1,0 +1,2 @@
+ami_id     = "ami-xxxxxxxx"   # arm64 Amazon Linux 2023 in us-east-1
+admin_cidr = "203.0.113.5/32" # your workstation IP

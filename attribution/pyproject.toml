@@ -1,0 +1,14 @@
+[project]
+name = "attribution"
+version = "0.0.1"
+requires-python = ">=3.12"
+dependencies = ["fastapi", "uvicorn", "pydantic>=2", "boto3", "httpx"]
+
+[project.optional-dependencies]
+dev = ["pytest", "moto[ec2,ssm]", "starlette"]
+
+[project.scripts]
+attrib = "attribution.plugin.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
