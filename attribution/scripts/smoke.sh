@@ -29,13 +29,20 @@ trap cleanup EXIT
 json_field() { python3 -c "import sys,json;print(json.load(sys.stdin)[\"$1\"])"; }
 probe() { curl -s -m 10 "$VERIFIER/whoami" | json_field observed_ip; }
 
-# Wait (up to ~60s) for the verifier to be reachable through the tunnel.
-wait_verifier() {
-  for _ in $(seq 1 30); do
-    if curl -s -m 5 "$VERIFIER/whoami" >/dev/null 2>&1; then return 0; fi
-    sleep 2
+# Wait (up to ~90s) until traffic actually egresses THROUGH the chain. The verifier
+# is publicly reachable, so a bare curl succeeds even with no tunnel. Ready means the
+# verifier-observed IP (sent through the tunnel) equals the control plane's current
+# egress. A persistent mismatch still fails, once the timeout is hit.
+wait_tunnel() {
+  local deadline=$((SECONDS + 90)) cur obs
+  while (( SECONDS < deadline )); do
+    cur="$(curl -s -m 5 "$CP/engagements/$EID/egress/current" | json_field public_ip 2>/dev/null || true)"
+    obs="$(probe 2>/dev/null || true)"
+    if [ -n "$cur" ] && [ "$cur" = "$obs" ]; then return 0; fi
+    sleep 3
   done
-  echo "verifier unreachable through tunnel"; exit 1
+  echo "tunnel did not come up / not egressing through chain (observed=${obs:-none} egress=${cur:-none})"
+  exit 1
 }
 
 EID="$(curl -s -XPOST "$CP/engagements" -H 'content-type: application/json' -d '{"policy":{}}' | json_field engagement_id)"
@@ -43,7 +50,7 @@ echo "engagement=$EID"
 
 # Agent A: fetch profile from /agents, bring up the tunnel.
 "$ATTRIB" --ovpn "$OVPN_A" --control-plane "$CP" --engagement "$EID" up
-wait_verifier
+wait_tunnel
 
 # Phase 1: rotating-EIP egress, probed through agent A's tunnel.
 CUR="$(curl -s "$CP/engagements/$EID/egress/current" | json_field public_ip)"
@@ -69,7 +76,7 @@ echo "rotated: control-plane says egress=$NEW_CUR ; verifier observed (via tunne
 # the current egress.
 "$ATTRIB" --ovpn "$OVPN_A" --control-plane "$CP" down
 "$ATTRIB" --ovpn "$OVPN_B" --control-plane "$CP" --engagement "$EID" up
-wait_verifier
+wait_tunnel
 B_OBS="$(probe)"
 echo "second agent: control-plane says egress=$NEW_CUR ; verifier observed (via tunnel)=$B_OBS"
 [ "$B_OBS" = "$NEW_CUR" ] || { echo "second agent did not share current egress"; exit 1; }

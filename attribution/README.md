@@ -144,20 +144,25 @@ or its dependencies. After `terraform apply`:
 ## Smoke test
 
 `make smoke` is manual and needs the real chain. It only proves anything when the
-caller's traffic actually egresses through the chain, so run it in this order:
+caller's traffic actually egresses through the chain, so run it as follows:
 
-1. **Connect the plugin.** The plugin fetches its own profile from the control plane
-   when `up` runs with an engagement id:
+1. **Set the environment.** Only the control-plane URL and verifier URL are needed:
    ```
-   attrib --ovpn /etc/attrib/client.ovpn --control-plane "$CP" --engagement "$EID" up
+   export CP=http://localhost:8000          # control plane, run on the control-plane host
+   export VERIFIER=<verifier_url>           # terraform output verifier_url
    ```
-2. **Run the smoke test** (no profile input needed; the script issues one per agent):
+   `smoke.sh` creates the engagement (`EID`) itself. Do not run `attrib up` by hand
+   beforehand: the script brings up and tears down its own agent tunnels. A
+   pre-started tunnel would race it for the default route.
+2. **Run the smoke test:**
    ```
-   CP=http://localhost:8000 VERIFIER=<verifier_url> make smoke
+   make smoke
    ```
    The verifier is public on `:8080`, but the capture guard holds only when each
-   probe egresses through the tunnel. The script brings the tunnel up itself, so run
-   it on the host that will carry the agent traffic.
+   probe egresses through the tunnel. The script waits until the observed IP equals
+   the control plane's egress before it asserts anything, and fails if the tunnel does
+   not come up within about 90 seconds. Run it on the host that will carry the agent
+   traffic.
 
 The script:
 
