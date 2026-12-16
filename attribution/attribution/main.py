@@ -33,10 +33,12 @@ def build_from_env():
     entry_host = os.environ.get("ATTRIB_ENTRY_HOST", "")
     # Verifier /32, NOT 0.0.0.0/0: the effector runs `ip route replace <cidr> via <egress>`
     # on the entry node, and a default-route replace can cut its own SSM connectivity.
-    target_cidr = os.environ.get("ATTRIB_TARGET_CIDR", "0.0.0.0/0")
+    target_cidr = os.environ.get("ATTRIB_TARGET_CIDR")
+    if not target_cidr:
+        raise RuntimeError("ATTRIB_TARGET_CIDR must be set to the verifier /32 (e.g. 203.0.113.5/32); refusing to start because the SsmEffector would otherwise replace the entry node's default route")
     effector = SsmEffector(ssm, entry_id, target_cidr=target_cidr,
                            tor_host_ip=os.environ.get("ATTRIB_TOR_HOST_IP", "tor.internal"))
     return build_app(Orchestrator(store, providers, policy, effector), store,
-                     pki=pki, entry_host=entry_host)
+                     pki=pki, entry_host=entry_host, target_cidr=target_cidr)
 
 app = build_from_env() if os.environ.get("ATTRIB_ENTRY_ID") else None

@@ -16,6 +16,10 @@ crash.log
 # Secrets / profiles
 *.ovpn
 *.pem
+*.key
+*.crt
+pki/
+**/pki/
 .env
 
 # OS

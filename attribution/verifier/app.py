@@ -9,9 +9,7 @@ def healthz():
 
 @app.get("/whoami")
 def whoami(request: Request):
-    xff = request.headers.get("x-forwarded-for")
-    if xff:
-        observed = xff.split(",")[0].strip()
-    else:
-        observed = request.client.host if request.client else "unknown"
+    # Public capture-guard oracle: trust ONLY the socket peer, never X-Forwarded-For
+    # (an external caller could spoof it to fake an observed egress IP).
+    observed = request.client.host if request.client else "unknown"
     return {"observed_ip": observed, "headers": dict(request.headers)}

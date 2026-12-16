@@ -17,7 +17,7 @@ class AgentReq(BaseModel):
 class ObservedReq(BaseModel):
     observed_ip: str
 
-def build_app(orchestrator, store, pki=None, entry_host=None) -> FastAPI:
+def build_app(orchestrator, store, pki=None, entry_host=None, target_cidr=None) -> FastAPI:
     app = FastAPI(title="Managed Attribution Control Plane")
 
     @app.get("/healthz")
@@ -56,7 +56,8 @@ def build_app(orchestrator, store, pki=None, entry_host=None) -> FastAPI:
         agent_id = req.agent_id or uuid.uuid4().hex[:8]
         creds = pki.issue_client(f"{eid}:{agent_id}")
         ovpn = build_ovpn(entry_host, ca_cert=creds["ca_cert"], client_cert=creds["client_cert"],
-                          client_key=creds["client_key"], tls_crypt=creds["tls_crypt"])
+                          client_key=creds["client_key"], tls_crypt=creds["tls_crypt"],
+                          routes=[target_cidr] if target_cidr else None)
         return {"agent_id": agent_id, "ovpn": ovpn}
 
     @app.post("/engagements/{eid}/observed")

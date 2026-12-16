@@ -93,7 +93,7 @@ variables:
 | `AWS_REGION` | e.g. `us-east-1` |
 | `ATTRIB_TOR_HOST_IP` | private IP of the TOR host (`aws_instance.tor`). Required before TOR egress works; the default placeholder `tor.internal` does not resolve. |
 | `ATTRIB_ENTRY_HOST` | public EIP of the entry node (`entry_vps_public_ip`). Written into every issued OpenVPN client profile as the `remote` host. Without it `POST /engagements/{id}/agents` returns 503. |
-| `ATTRIB_TARGET_CIDR` | **Must be set to the verifier's `/32`** (for example `<verifier-public-ip>/32`). See the CRITICAL note below. The code default is `0.0.0.0/0`; do not run with that default. |
+| `ATTRIB_TARGET_CIDR` | **Must be set to the verifier's `/32`** (for example `<verifier-public-ip>/32`). See the CRITICAL note below. `build_from_env()` hard-fails if this is unset. |
 | `ATTRIB_PKI_DIR` | directory where the control plane generates and keeps its PKI (CA, server and client certs, `ta.key`). Default `/opt/attribution/pki`. Keep it mode `0700`, outside git. |
 
 > **CRITICAL: set `ATTRIB_TARGET_CIDR` to the verifier's `/32`, not `0.0.0.0/0`.**
@@ -101,8 +101,10 @@ variables:
 > the entry node. With the default `0.0.0.0/0`, that replaces the entry node's
 > **default route**, which can cut the entry node's own SSM/management connectivity
 > and strand the chain. Set it to `<verifier-public-ip>/32` so only the verifier's traffic
-> is steered through the egress node. The code keeps the `0.0.0.0/0` default for
-> backwards compatibility; the deploy must override it.
+> is steered through the egress node. `build_from_env()` now **hard-fails** if
+> `ATTRIB_TARGET_CIDR` is unset or empty, so the control plane refuses to start
+> rather than risk a default-route replace. (The `SsmEffector` class keeps its own
+> `0.0.0.0/0` default for other callers and tests.)
 
 ### 3. Sync the application to the hosts
 
@@ -207,11 +209,12 @@ A probe sent from an untunneled shell would see the caller's own IP and fail.
 
 Before a real `terraform apply` / `make smoke`:
 
-- **Entry-node forwarding is not functional from `terraform apply` alone.** The SSM
-  effector creates an `ATTRIB_FWD` nat chain, but nothing jumps to it yet, and the
-  rotating-eip next hop is resolved via `getent hosts <instance-id>`, which will not
-  resolve. Wire the entry-node PREROUTING/OUTPUT jump and next-hop resolution at
-  first smoke.
+- **End-to-end forwarding has not yet had a live run.** The SSM effector now enables
+  `FORWARD` on the entry node, SNATs forwarded tunnel traffic (source `10.8.0.0/24`)
+  to the entry's VPC IP, and routes `ATTRIB_TARGET_CIDR` via the selected egress node's
+  private IP; the verifier route is pushed into the issued client profile; and
+  `source_dest_check` is disabled on the entry and egress instances so they can forward.
+  The remaining validation is a live end-to-end `make smoke` run through the real chain.
 - **tor-exit `public_ip` is observed from the control-plane host**, not through the
   chain, so it reflects the control plane's egress until observation is moved onto
   the chain. The smoke test probes the real exit through the tunnel.

@@ -6,6 +6,7 @@ resource "aws_instance" "egress" {
   vpc_security_group_ids = [aws_security_group.internal.id]
   iam_instance_profile   = aws_iam_instance_profile.ssm.name
   user_data              = file("${path.module}/../nodes/egress_userdata.sh")
+  source_dest_check      = false
 
   tags = {
     Name = "attrib-egress-${count.index}"

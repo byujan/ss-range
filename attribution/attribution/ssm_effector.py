@@ -20,6 +20,10 @@ class SsmEffector:
         cmds = [
             "iptables -C FORWARD -i tun+ -j ACCEPT 2>/dev/null || iptables -A FORWARD -i tun+ -j ACCEPT",
             "iptables -C FORWARD -o tun+ -j ACCEPT 2>/dev/null || iptables -A FORWARD -o tun+ -j ACCEPT",
+            # SNAT forwarded tunnel traffic to the entry's VPC IP so the egress node
+            # sees a VPC-internal source its SG accepts (and the return path works via conntrack).
+            "iptables -t nat -C POSTROUTING -s 10.8.0.0/24 -j MASQUERADE 2>/dev/null || "
+            "iptables -t nat -A POSTROUTING -s 10.8.0.0/24 -j MASQUERADE",
             f"ip route replace {self.target_cidr} via {nexthop}",
         ]
         resp = self.ssm.send_command(

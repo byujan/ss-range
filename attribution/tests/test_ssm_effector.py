@@ -19,6 +19,9 @@ def test_eip_identity_routes_via_private_ip():
     assert "getent" not in joined            # phase-1 bug is gone
     assert "i-egress-2" not in joined        # instance-id is not used as a host
     assert "FORWARD" in joined               # forwarding is actually enabled
+    assert "POSTROUTING" in joined           # forwarded tunnel traffic is SNAT'd
+    assert "MASQUERADE" in joined
+    assert "10.8.0.0/24" in joined           # source is the VPN client subnet
 
 def test_tor_identity_routes_to_tor_host():
     ssm = FakeSsm()
