@@ -1,24 +1,27 @@
-# infra/attribution/attribution/ssm_effector.py
+# ssm_effector.py
 from attribution.models import EgressIdentity
 
 class SsmEffector:
-    def __init__(self, ssm, entry_instance_id: str, tor_host_ip: str = "tor.internal"):
+    def __init__(self, ssm, entry_instance_id: str, target_cidr: str = "0.0.0.0/0",
+                 tor_host_ip: str = "tor.internal"):
         self.ssm = ssm
         self.entry_instance_id = entry_instance_id
+        self.target_cidr = target_cidr
         self.tor_host_ip = tor_host_ip
 
     def __call__(self, identity: EgressIdentity) -> None:
         if identity.strategy == "tor-exit":
-            cmds = [
-                "iptables -t nat -F ATTRIB_FWD || iptables -t nat -N ATTRIB_FWD",
-                f"iptables -t nat -A ATTRIB_FWD -j DNAT --to-destination {self.tor_host_ip}:9040",
-            ]
+            # TOR middle-hop is deferred (see 2026-12-16 spec, follow-on #1).
+            nexthop = self.tor_host_ip
         else:
-            cmds = [
-                "iptables -t nat -F ATTRIB_FWD || iptables -t nat -N ATTRIB_FWD",
-                f"# route tunnel traffic via egress node {identity.node_id}",
-                f"ip route replace default via $(getent hosts {identity.node_id} | awk '{{print $1}}')",
-            ]
+            nexthop = identity.node_private_ip
+            if not nexthop:
+                raise RuntimeError("rotating-eip identity has no node_private_ip")
+        cmds = [
+            "iptables -C FORWARD -i tun+ -j ACCEPT 2>/dev/null || iptables -A FORWARD -i tun+ -j ACCEPT",
+            "iptables -C FORWARD -o tun+ -j ACCEPT 2>/dev/null || iptables -A FORWARD -o tun+ -j ACCEPT",
+            f"ip route replace {self.target_cidr} via {nexthop}",
+        ]
         resp = self.ssm.send_command(
             InstanceIds=[self.entry_instance_id],
             DocumentName="AWS-RunShellScript",
