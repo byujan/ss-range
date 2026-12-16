@@ -40,7 +40,7 @@ resource "aws_instance" "verifier" {
   ami                    = var.ami_id
   instance_type          = var.instance_type
   subnet_id              = aws_subnet.public.id
-  vpc_security_group_ids = [aws_security_group.internal.id]
+  vpc_security_group_ids = [aws_security_group.internal.id, aws_security_group.verifier_public.id]
   iam_instance_profile   = aws_iam_instance_profile.ssm.name
   user_data              = file("${path.module}/../nodes/verifier_userdata.sh")
 
