@@ -52,6 +52,16 @@ class Store:
                           (engagement_id,)).fetchone()
         return dict(r) if r else None
 
+    def record_observation(self, engagement_id: str, observed_ip: str) -> dict:
+        cur = self.current_identity(engagement_id)
+        if not cur:
+            raise ValueError("no current identity")
+        mismatch = 1 if observed_ip != cur["public_ip"] else 0
+        with self._conn() as c:
+            c.execute("UPDATE identities SET observed_ip=?, observed_mismatch=? WHERE id=?",
+                      (observed_ip, mismatch, cur["id"]))
+        return {"observed_ip": observed_ip, "effected_ip": cur["public_ip"], "mismatch": bool(mismatch)}
+
     def identity_history(self, engagement_id: str) -> list[dict]:
         with self._conn() as c:
             rs = c.execute("SELECT * FROM identities WHERE engagement_id=? ORDER BY id ASC",
