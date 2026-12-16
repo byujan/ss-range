@@ -6,6 +6,7 @@ from attribution.rotation import RotationPolicy
 from attribution.eip_provider import RotatingEipProvider
 from attribution.tor_provider import TorEgressProvider
 from attribution.ssm_effector import SsmEffector
+from attribution.pki import Pki
 from attribution.orchestrator import Orchestrator
 from attribution.api import build_app
 
@@ -28,7 +29,14 @@ def build_from_env():
         "tor-exit": TorEgressProvider(_tor_exit_checker(verifier_url)),
     }
     policy = RotationPolicy({"rotate_prob": float(os.environ.get("ATTRIB_ROTATE_PROB", "0.3"))})
-    effector = SsmEffector(ssm, entry_id, tor_host_ip=os.environ.get("ATTRIB_TOR_HOST_IP", "tor.internal"))
-    return build_app(Orchestrator(store, providers, policy, effector), store)
+    pki = Pki(os.environ.get("ATTRIB_PKI_DIR", "/opt/attribution/pki"))
+    entry_host = os.environ.get("ATTRIB_ENTRY_HOST", "")
+    # Verifier /32, NOT 0.0.0.0/0: the effector runs `ip route replace <cidr> via <egress>`
+    # on the entry node, and a default-route replace can cut its own SSM connectivity.
+    target_cidr = os.environ.get("ATTRIB_TARGET_CIDR", "0.0.0.0/0")
+    effector = SsmEffector(ssm, entry_id, target_cidr=target_cidr,
+                           tor_host_ip=os.environ.get("ATTRIB_TOR_HOST_IP", "tor.internal"))
+    return build_app(Orchestrator(store, providers, policy, effector), store,
+                     pki=pki, entry_host=entry_host)
 
 app = build_from_env() if os.environ.get("ATTRIB_ENTRY_ID") else None
