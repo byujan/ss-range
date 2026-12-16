@@ -15,17 +15,28 @@ def _pem_cert(cert) -> str:
 def _name(cn: str) -> x509.Name:
     return x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
 
+def _write_secret(path: str, data: str) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(data)
+    os.chmod(path, 0o600)
+
 class Pki:
     def __init__(self, dir: str):
         self.dir = dir
         os.makedirs(dir, exist_ok=True)
+        os.chmod(dir, 0o700)
 
     def _path(self, name: str) -> str:
         return os.path.join(self.dir, name)
 
     def ensure_ca(self) -> None:
-        if os.path.exists(self._path("ca.crt")) and os.path.exists(self._path("ca.key")):
+        if all(os.path.exists(self._path(n)) for n in ("ca.crt", "ca.key", "ta.key")):
             return
+        # incomplete/absent CA: regenerate, dropping any stale server materials
+        for n in ("server.crt", "server.key"):
+            if os.path.exists(self._path(n)):
+                os.remove(self._path(n))
         key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         now = datetime.now(timezone.utc)
         cert = (x509.CertificateBuilder()
@@ -34,13 +45,13 @@ class Pki:
             .not_valid_before(now).not_valid_after(now + timedelta(days=3650))
             .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
             .sign(key, hashes.SHA256()))
-        with open(self._path("ca.key"), "w") as f: f.write(_pem_key(key))
+        _write_secret(self._path("ca.key"), _pem_key(key))
         with open(self._path("ca.crt"), "w") as f: f.write(_pem_cert(cert))
         # tls-crypt static key (OpenVPN "Static key V1": 256 bytes hex, 16 lines of 32)
         body = secrets.token_bytes(256).hex()
         lines = "\n".join(body[i:i+32] for i in range(0, len(body), 32))
         ta = f"-----BEGIN OpenVPN Static key V1-----\n{lines}\n-----END OpenVPN Static key V1-----\n"
-        with open(self._path("ta.key"), "w") as f: f.write(ta)
+        _write_secret(self._path("ta.key"), ta)
 
     def _ca(self):
         ca_key = serialization.load_pem_private_key(open(self._path("ca.key"), "rb").read(), None)
@@ -67,7 +78,7 @@ class Pki:
         if not os.path.exists(self._path("server.crt")):
             cert, key = self._issue("attrib-server", server=True)
             with open(self._path("server.crt"), "w") as f: f.write(cert)
-            with open(self._path("server.key"), "w") as f: f.write(key)
+            _write_secret(self._path("server.key"), key)
         return {"ca_cert": open(self._path("ca.crt")).read(),
                 "server_cert": open(self._path("server.crt")).read(),
                 "server_key": open(self._path("server.key")).read(),
