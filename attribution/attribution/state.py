@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS engagements(
 CREATE TABLE IF NOT EXISTS identities(
   id INTEGER PRIMARY KEY AUTOINCREMENT, engagement_id TEXT NOT NULL,
   ts TEXT NOT NULL, strategy TEXT NOT NULL, public_ip TEXT NOT NULL,
-  node_id TEXT, asn INTEGER, geo TEXT, tor_circuit TEXT, degraded INTEGER DEFAULT 0);
+  node_id TEXT, node_private_ip TEXT, observed_ip TEXT, observed_mismatch INTEGER,
+  asn INTEGER, geo TEXT, tor_circuit TEXT, degraded INTEGER DEFAULT 0);
 """
 
 class Store:
@@ -40,9 +41,9 @@ class Store:
     def record_identity(self, row: dict) -> None:
         with self._conn() as c:
             c.execute("""INSERT INTO identities(engagement_id,ts,strategy,public_ip,
-                node_id,asn,geo,tor_circuit,degraded) VALUES(?,?,?,?,?,?,?,?,?)""",
+                node_id,node_private_ip,asn,geo,tor_circuit,degraded) VALUES(?,?,?,?,?,?,?,?,?,?)""",
                 (row["engagement_id"], row["ts"], row["strategy"], row["public_ip"],
-                 row.get("node_id"), row.get("asn"), row.get("geo"),
+                 row.get("node_id"), row.get("node_private_ip"), row.get("asn"), row.get("geo"),
                  row.get("tor_circuit"), row.get("degraded", 0)))
 
     def current_identity(self, engagement_id: str) -> dict | None:
