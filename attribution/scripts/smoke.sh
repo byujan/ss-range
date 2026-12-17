@@ -45,6 +45,21 @@ wait_tunnel() {
   exit 1
 }
 
+# A rotation is effected on the entry node over async SSM, so the new egress is
+# observed a few seconds after the control plane reports it. Poll (up to ~45s)
+# until the tunnel actually egresses via the newly-selected EIP, rather than
+# racing the propagation with a single immediate probe.
+wait_rotation() {
+  local want="$1" deadline=$((SECONDS + 45)) obs
+  while (( SECONDS < deadline )); do
+    obs="$(probe 2>/dev/null || true)"
+    [ "$obs" = "$want" ] && return 0
+    sleep 3
+  done
+  echo "rotation did not propagate through chain (observed=${obs:-none} want=$want)"
+  exit 1
+}
+
 EID="$(curl -s -XPOST "$CP/engagements" -H 'content-type: application/json' -d '{"policy":{}}' | json_field engagement_id)"
 echo "engagement=$EID"
 
@@ -67,6 +82,7 @@ echo "$REP" | python3 -c 'import sys,json; sys.exit(1 if json.load(sys.stdin)["m
 curl -s -XPOST "$CP/engagements/$EID/rotate" -d '{"strategy":"rotating-eip"}' \
   -H 'content-type: application/json' >/dev/null
 NEW_CUR="$(curl -s "$CP/engagements/$EID/egress/current" | json_field public_ip)"
+wait_rotation "$NEW_CUR"
 NEW_OBS="$(probe)"
 echo "rotated: control-plane says egress=$NEW_CUR ; verifier observed (via tunnel)=$NEW_OBS"
 [ "$NEW_CUR" = "$NEW_OBS" ] || { echo "MISMATCH after rotation (capture guard)"; exit 1; }

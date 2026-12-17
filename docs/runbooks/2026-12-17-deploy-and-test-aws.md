@@ -14,12 +14,14 @@ All paths below are relative to `infra/attribution/`.
 
 ## 0. One-time prerequisites
 
-- **AWS login.** Authenticate to the target account (SSO profile `sentrystack`,
-  or `default`):
+- **AWS login.** The configured SSO session is `sentrystack`; the `default`
+  profile uses it (account 326820228165, AdministratorAccess, us-east-1).
+  Authenticate (opens a browser):
   ```bash
-  aws sso login --profile sentrystack
-  export AWS_PROFILE=sentrystack AWS_REGION=us-east-1
+  aws sso login --sso-session sentrystack
   ```
+  Subsequent `aws`/`terraform` commands use the `default` profile automatically.
+  Confirm with `aws sts get-caller-identity`.
 - **Elastic IP quota.** The pool defaults to `eip_pool_size = 8`; the AWS default
   is 5 per Region. Request a quota increase to ≥ 8 before applying, or lower
   `eip_pool_size` in tfvars (must stay > `egress_count`, default 3).
@@ -175,5 +177,28 @@ by design for the lab — destroy removes it.
 | smoke "tunnel did not come up" | Entry SNAT / FORWARD / `source_dest_check` or the egress route didn't take; check the entry node's `iptables -t nat -L` and `ip route`. |
 | `whoami` shows your own IP | Probe didn't go through the tunnel — run on the tunneled host, no pre-started tunnel racing the default route. |
 
-**Note:** end-to-end forwarding is unit- and `terraform validate`-tested but has
-not yet had a live `terraform apply` + `make smoke` run. This runbook is that run.
+## Live-run notes (first run: 17 Dec 2026 — SMOKE OK)
+
+The first live deploy validated the full chain (agent → encrypted OpenVPN tunnel →
+entry → rotating EC2 egress → verifier; rotation changes the observed EIP; a second
+agent shares the current egress). Things worth knowing for the next run:
+
+- **Python 3.12 on the control plane.** AL2023's default `python3` is 3.9, but the
+  package needs ≥3.12 (`str | None` annotations). Install `python3.12` via `dnf` and
+  run the control plane under it. The verifier's `app.py` is 3.9-compatible and runs
+  under the preinstalled Python.
+- **Don't `pip install` the repo directory.** It has two top-level packages
+  (`attribution/` and `verifier/`), so setuptools flat-layout autodiscovery fails.
+  Install the deps as wheels (`fastapi uvicorn pydantic>=2 boto3 httpx cryptography`)
+  and run with `PYTHONPATH=/opt/attribution`.
+- **First `apply` may hit `PendingVerification` then `VcpuLimitExceeded`.** New
+  accounts gate EC2 in a Region for a few minutes (up to 4h); the vCPU limit can also
+  briefly read low while the gate lifts. Both clear on their own — just re-run
+  `terraform apply` (idempotent) to create the stragglers. EIP quota likewise needs a
+  bump to ≥ (4 fixed + `eip_pool_size`) = 12 by default.
+- **Rotation is async (~6 s).** The control plane updates its chosen egress
+  synchronously but effects the entry-node route change over SSM, so the verifier
+  observes the new EIP a few seconds later. `make smoke` now polls for this
+  (`wait_rotation`); any bespoke check must poll too, not probe once.
+- **PKI needs Key Usage.** `remote-cert-tls server` requires the server cert to carry
+  a KeyUsage extension; `pki.py` now sets it (fixed this run).

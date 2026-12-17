@@ -24,3 +24,6 @@ pki/
 
 # OS
 .DS_Store
+
+# terraform saved plans
+*tfplan*

@@ -64,11 +64,19 @@ class Pki:
         now = datetime.now(timezone.utc)
         eku = x509.ExtendedKeyUsage([x509.oid.ExtendedKeyUsageOID.SERVER_AUTH if server
                                      else x509.oid.ExtendedKeyUsageOID.CLIENT_AUTH])
+        # OpenVPN's `remote-cert-tls server` requires the peer cert to carry a Key Usage
+        # extension (digitalSignature, plus keyEncipherment for the RSA server cert);
+        # without it the handshake fails with "VERIFY KU ERROR".
+        ku = x509.KeyUsage(
+            digital_signature=True, key_encipherment=server, content_commitment=False,
+            data_encipherment=False, key_agreement=False, key_cert_sign=False,
+            crl_sign=False, encipher_only=False, decipher_only=False)
         cert = (x509.CertificateBuilder()
             .subject_name(_name(cn)).issuer_name(ca_cert.subject)
             .public_key(key.public_key()).serial_number(x509.random_serial_number())
             .not_valid_before(now).not_valid_after(now + timedelta(days=825))
             .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(ku, critical=True)
             .add_extension(eku, critical=False)
             .sign(ca_key, hashes.SHA256()))
         return _pem_cert(cert), _pem_key(key)
