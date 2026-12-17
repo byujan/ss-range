@@ -46,3 +46,33 @@ def test_rotate_rejects_bogus_strategy(tmp_path):
     assert r.status_code == 422
     hist = c.get(f"/engagements/{eid}/history").json()["identities"]
     assert len(hist) == 1
+
+def test_agents_issues_ovpn_and_observed_flags(tmp_path):
+    from attribution.pki import Pki
+    store = Store(str(tmp_path / "s.db")); store.init_schema()
+    orch = Orchestrator(store, {"rotating-eip": StubEip(),
+                                "tor-exit": TorEgressProvider(lambda: "1.1.1.1", lambda: "c1")},
+                        RotationPolicy({}, random.Random(0)), lambda i: None)
+    pki = Pki(str(tmp_path / "pki"))
+    c = TestClient(build_app(orch, store, pki=pki, entry_host="1.2.3.4",
+                             target_cidr="198.51.100.5/32"))
+    eid = c.post("/engagements", json={"policy": {}}).json()["engagement_id"]
+    a = c.post(f"/engagements/{eid}/agents", json={"agent_id": "agent-1"}).json()
+    assert a["agent_id"] == "agent-1" and "remote 1.2.3.4 1194" in a["ovpn"]
+    assert "route " in a["ovpn"]  # target CIDR is pushed into the tunnel
+
+def test_agents_issues_ovpn_without_target_cidr(tmp_path):
+    from attribution.pki import Pki
+    store = Store(str(tmp_path / "s.db")); store.init_schema()
+    orch = Orchestrator(store, {"rotating-eip": StubEip(),
+                                "tor-exit": TorEgressProvider(lambda: "1.1.1.1", lambda: "c1")},
+                        RotationPolicy({}, random.Random(0)), lambda i: None)
+    pki = Pki(str(tmp_path / "pki"))
+    c = TestClient(build_app(orch, store, pki=pki, entry_host="1.2.3.4"))
+    eid = c.post("/engagements", json={"policy": {}}).json()["engagement_id"]
+    a = c.post(f"/engagements/{eid}/agents", json={"agent_id": "agent-1"}).json()
+    assert a["agent_id"] == "agent-1" and "remote 1.2.3.4 1194" in a["ovpn"]
+    assert "\nroute " not in a["ovpn"]  # no route line when target_cidr is None
+    o = c.post(f"/engagements/{eid}/observed", json={"observed_ip": "203.0.113.9"}).json()
+    assert o["mismatch"] is False
+    assert c.post(f"/engagements/{eid}/observed", json={"observed_ip": "9.9.9.9"}).json()["mismatch"] is True

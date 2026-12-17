@@ -14,6 +14,7 @@ class EgressIdentity(BaseModel):
     strategy: Strategy
     public_ip: str
     node_id: str | None = None
+    node_private_ip: str | None = None
     asn: int | None = None
     geo: str | None = None
     tor_circuit: str | None = None

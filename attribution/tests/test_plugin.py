@@ -18,3 +18,15 @@ def test_vpn_up_invokes_runner():
     v = VpnController("/tmp/x.ovpn", runner=runner)
     v.up()
     assert any("openvpn" in part for part in calls[0])
+
+def test_issue_agent_and_post_observed():
+    def handler(req):
+        if req.url.path.endswith("/agents"):
+            return httpx.Response(200, json={"agent_id": "a1", "ovpn": "client\n..."})
+        if req.url.path.endswith("/observed"):
+            return httpx.Response(200, json={"observed_ip": "203.0.113.9", "mismatch": False,
+                                             "effected_ip": "203.0.113.9"})
+        return httpx.Response(404)
+    cp = ControlPlaneClient("http://cp", http=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert cp.issue_agent("e1", "a1")["ovpn"].startswith("client")
+    assert cp.post_observed("e1", "203.0.113.9")["mismatch"] is False
